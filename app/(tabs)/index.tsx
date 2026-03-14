@@ -1,98 +1,243 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, ScrollView } from "react-native";
+import { useState, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type items = {
+  id: string;
+  name: string;
+  quantity: number;
+  category: string;
+  completed: boolean;
+  price: number;
+};
 
-export default function HomeScreen() {
+export default function TabOneScreen() {
+  const [itemsList, setItemsList] = useState<items[]>([]);
+  const [ItemsName, setItemsName] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [category, setCategory] = useState("");
+  const [price, setPrice] = useState(0);
+
+  useEffect(() => { loadItems(); }, []);
+
+  const loadItems = async () => {
+    const saved = await AsyncStorage.getItem('items');
+    if (saved) setItemsList(JSON.parse(saved));
+  };
+
+  const saveItems = async (newItems: items[]) => {
+    await AsyncStorage.setItem('items', JSON.stringify(newItems));
+    setItemsList(newItems);
+  };
+
+  const addItem = () => {
+    if (ItemsName.trim() === "" || category.trim() === "") return;
+    const newItem: items = {
+      id: Date.now().toString(),
+      name: ItemsName,
+      quantity,
+      category,
+      completed: false,
+      price,
+    };
+    saveItems([...itemsList, newItem]);
+    setItemsName("");
+    setQuantity(1);
+    setCategory("");
+    setPrice(0);
+  };
+
+  const deleteItem = (id: string) => {
+    saveItems(itemsList.filter((item) => item.id !== id));
+  };
+
+  const toggleItem = (id: string) => {
+    const updated = itemsList.map(item =>
+      item.id === id ? { ...item, completed: !item.completed } : item
+    );
+    saveItems(updated);
+  };
+
+  const clearPurchased = () => {
+    saveItems(itemsList.filter(item => !item.completed));
+  };
+
+  // Total Cost
+  const totalCost = itemsList.reduce((sum, item) => 
+    sum + (item.price * item.quantity), 0
+  );
+
+  // Purchased count
+  const purchasedCount = itemsList.filter(i => i.completed).length;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={styles.container}>
+      <Text style={styles.header}>🛒 Shopping List</Text>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {/* Inputs */}
+      <TextInput
+        style={styles.input}
+        placeholder="Item Name"
+        value={ItemsName}
+        onChangeText={setItemsName}
+      />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <TextInput
+          style={[styles.input, { flex: 1 }]}
+          placeholder="Quantity"
+          value={quantity.toString()}
+          onChangeText={(text) => setQuantity(Number(text))}
+          keyboardType="numeric"
+        />
+        <TextInput
+          style={[styles.input, { flex: 1 }]}
+          placeholder="Price PKR"
+          value={price.toString()}
+          onChangeText={(text) => setPrice(Number(text))}
+          keyboardType="numeric"
+        />
+      </View>
+      <TextInput
+        style={styles.input}
+        placeholder="Category"
+        value={category}
+        onChangeText={setCategory}
+      />
+      <TouchableOpacity style={styles.additembtn} onPress={addItem}>
+        <Text style={styles.additembtnText}>➕ Add Item</Text>
+      </TouchableOpacity>
+
+      {/* Total + Clear */}
+      <View style={styles.summaryRow}>
+        <Text style={styles.totalText}>🧾 Total: PKR {totalCost}</Text>
+        {purchasedCount > 0 && (
+          <TouchableOpacity style={styles.clearBtn} onPress={clearPurchased}>
+            <Text style={styles.clearBtnText}>🗑️ Clear Purchased</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* List */}
+      <FlatList
+        data={itemsList}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={[styles.card, item.completed && styles.cardCompleted]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity onPress={() => toggleItem(item.id)}>
+                <Text style={{ fontSize: 24 }}>
+                  {item.completed ? "☑️" : "⬜"}
+                </Text>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <Text style={{
+                  fontSize: 18,
+                  fontWeight: "bold",
+                  textDecorationLine: item.completed ? "line-through" : "none",
+                  color: item.completed ? "#999" : "#333",
+                }}>
+                  {item.name}
+                </Text>
+                <Text style={{ color: "#666", marginTop: 3 }}>
+                  📦 {item.category} | 🔢 Qty: {item.quantity}
+                </Text>
+                <Text style={{ color: "#1A56A0", fontWeight: "bold", marginTop: 3 }}>
+                  💰 PKR {item.price * item.quantity}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => deleteItem(item.id)}
+            >
+              <Text style={styles.btnText}>🗑️ Delete</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: "#F8F9FA",
+    padding: 20,
+    paddingTop: 50,
+  },
+  header: {
+    fontSize: 28,
+    fontWeight: "bold",
+    color: "#1A56A0",
+    marginBottom: 20,
+  },
+  input: {
+    backgroundColor: "#FFFFFF",
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 15,
+    fontSize: 16,
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
+  },
+  additembtn: {
+    backgroundColor: "#1A56A0",
+    padding: 15,
+    borderRadius: 8,
+    alignItems: "center",
+    marginBottom: 15,
+  },
+  additembtnText: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "bold",
+  },
+  summaryRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    marginBottom: 10,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  totalText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1A56A0',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  clearBtn: {
+    backgroundColor: '#FF4D4D',
+    padding: 8,
+    borderRadius: 8,
   },
-});
+  clearBtnText: {
+    color: 'white',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  card: {
+    backgroundColor: "#FFFFFF",
+    padding: 15,
+    borderRadius: 8,
+    marginBottom: 10,
+    borderLeftWidth: 4,
+    borderLeftColor: "#1A56A0",
+    borderColor: "#e2e2e2",
+    borderWidth: 1,
+  },
+  cardCompleted: {
+    borderLeftColor: '#4CAF50',
+    backgroundColor: '#F9FFF9',
+  },
+  deleteButton: {
+    marginTop: 10,
+    backgroundColor: "#FF4D4D",
+    padding: 10,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  btnText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+})
